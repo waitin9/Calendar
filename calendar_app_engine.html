@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>calendar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        :root {
+            --bg-pure: #000000;
+            --border-dim: #1A1A1A;
+            --accent-blue: #38BDF8;
+            --accent-red: #FF4D4D;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-pure);
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+            user-select: none;
+        }
+
+        .app-container { display: flex; flex-direction: column; height: 100vh; background: black; }
+        .main-content { display: flex; flex: 1; overflow: hidden; }
+        .calendar-section { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #000; }
+        
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            grid-template-rows: repeat(5, 1fr); /* Default 5 rows */
+            flex: 1;
+            background-color: #111;
+            gap: 1px;
+            border-top: 1px solid #111;
+        }
+
+        /* Adjust for 6 rows if necessary */
+        .calendar-grid.six-rows { grid-template-rows: repeat(6, 1fr); }
+
+        .calendar-day {
+            background-color: #000;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s;
+            min-height: 0; /* Important for flex children in grid */
+        }
+
+        .calendar-day.drag-over { 
+            background-color: #111 !important; 
+            box-shadow: inset 0 0 0 2px var(--accent-blue);
+            z-index: 5;
+        }
+        .calendar-day.dimmed { opacity: 0.15; filter: grayscale(1); }
+        .calendar-day.search-match { background-color: #051924 !important; outline: 2px solid var(--accent-blue); z-index: 10; }
+
+        .calendar-week-grid {
+            display: grid;
+            grid-template-columns: 60px repeat(7, 1fr);
+            flex: 1;
+            background-color: #111;
+            gap: 1px;
+            overflow-y: auto;
+            position: relative;
+        }
+        .week-header-cell { 
+            position: sticky; 
+            top: 0; 
+            z-index: 40; 
+            background: #000; 
+            border-bottom: 1px solid #222;
+        }
+        .all-day-label {
+            background: #000;
+            color: #666;
+            font-size: 10px;
+            font-weight: 900;
+            text-align: center;
+            padding: 8px 0;
+            letter-spacing: 0.1em;
+            position: sticky;
+            top: 61px; /* Below the 60px header + 1px gap */
+            left: 0;
+            z-index: 45;
+            border-right: 1px solid #111;
+            border-bottom: 1px solid #111;
+            border-right: 1px solid #111;
+            border-bottom: 1px solid #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .all-day-slot {
+            background: #080808;
+            min-height: 80px;
+            max-height: 200px;
+            border-right: 1px solid #111;
+            position: sticky;
+            top: 61px;
+            z-index: 35;
+            overflow-y: auto;
+            padding: 4px;
+            border-bottom: 1px solid #222;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .all-day-slot.drag-over { background: #111; box-shadow: inset 0 0 0 1px var(--accent-blue); }
+        .week-hour-label { 
+            background: #000; 
+            color: #444; 
+            font-size: 10px; 
+            font-weight: 800; 
+            text-align: center; 
+            padding-top: 10px; 
+            border-right: 1px solid #111;
+            position: sticky;
+            left: 0;
+            z-index: 10;
+        }
+        .week-cell { background: #000; position: relative; min-height: 60px; border-bottom: 1px solid #111; }
+        .week-event { position: absolute; left: 2px; right: 2px; border-radius: 4px; padding: 1px 4px; font-size: 10px; font-weight: 700; overflow: hidden; z-index: 5; border-left: 3px solid; line-height: 1.2; cursor: move; min-height: 20px; }
+        .resize-handle { position: absolute; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 10; background: transparent; }
+        .resize-top { top: 0; }
+        .resize-bottom { bottom: 0; }
+        .week-event:hover .resize-handle { background: rgba(255,255,255,0.1); }
+
+        .now-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: #FF4D4D;
+            z-index: 15;
+            pointer-events: none;
+            box-shadow: 0 0 8px rgba(255, 77, 77, 0.5);
+        }
+        .now-line::before {
+            content: '';
+            position: absolute;
+            left: -4px;
+            top: -3px;
+            width: 8px;
+            height: 8px;
+            background: #FF4D4D;
+            border-radius: 50%;
+        }
+
+        .today { background-color: #050505 !important; box-shadow: inset 0 0 15px rgba(56,189,248,0.1); }
+        .today::after {
+            content: ''; position: absolute; inset: 0; border: 2px solid var(--accent-blue);
+            opacity: 0.4; pointer-events: none; animation: breathe 3s infinite ease-in-out;
+        }
+
+        @keyframes breathe { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.6; } }
+
+        .day-num { font-size: 20px; font-weight: 800; opacity: 0.8; }
+        .today .day-num { color: var(--accent-blue); font-size: 26px; font-weight: 900; }
+
+        .search-nav {
+            display: flex;
+            align-items: center;
+            background: #111;
+            border-radius: 12px;
+            border: 1px solid #222;
+            padding: 0 8px;
+            gap: 4px;
+        }
+        .search-nav input { background: transparent; border: none; outline: none; padding: 8px; font-size: 13px; width: 150px; color: white; }
+        .search-btn { padding: 4px; border-radius: 6px; color: #555; transition: all 0.2s; }
+        .search-btn:hover { background: #222; color: white; }
+
+        .todo-sidebar {
+            width: 320px;
+            background: #050505;
+            border-left: 1px solid var(--border-dim);
+            display: flex;
+            flex-direction: column;
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .todo-sidebar.collapsed { width: 0; border-left: none; overflow: hidden; }
+
+        .event-chip, .todo-item {
+            font-size: 11px;
+            padding: 4px 8px;
+            border-radius: 6px;
+            margin-bottom: 3px;
+            background: rgba(255,255,255,0.05);
+            font-weight: 600;
+            position: relative;
+            cursor: grab;
+            border-left: 4px solid transparent;
+            min-width: 0;
+            width: 100%;
+            display: block;
+        }
+        .event-chip span, .todo-item span {
+            display: block;
+            white-space: normal;
+            word-break: break-all;
+            line-height: 1.3;
+            width: 100%;
+        }
+        .event-chip:active, .todo-item:active { cursor: grabbing; }
+
+        .todo-item.completed { opacity: 0.3; }
+        .todo-item.completed span { text-decoration: line-through; }
+
+        .btn-icon-group {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            display: flex;
+            gap: 2px;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(4px);
+            padding: 2px 4px;
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .event-chip:hover .btn-icon-group, .todo-item:hover .btn-icon-group {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .btn-icon { opacity: 0; transition: opacity 0.2s; cursor: pointer; }
+        .event-chip:hover .btn-icon, .todo-item:hover .btn-icon, .week-event:hover .btn-icon { opacity: 0.6; }
+        .btn-icon:hover { opacity: 1 !important; }
+
+        .todo-item { padding: 14px; background: #111; border: 1px solid #222; font-size: 13px; display: flex; align-items: center; gap: 10px; }
+        .todo-checkbox { width: 18px; height: 18px; border-radius: 6px; border: 2px solid #333; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0; }
+        .todo-checkbox.checked { background: var(--accent-blue); border-color: var(--accent-blue); }
+        .todo-checkbox i { color: black; display: none; }
+        .todo-checkbox.checked i { display: block; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .modal-bg { background-color: rgba(0,0,0,0.9); backdrop-filter: blur(12px); }
+        .modal-content { background: #0A0A0A; border: 1px solid #222; border-radius: 32px; }
+        input[type="text"], input[type="time"], select { background: #000 !important; border: 1px solid #333 !important; color: white !important; border-radius: 14px !important; padding: 12px !important; outline: none; }
+        select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; padding-right: 40px !important; }
+
+        .sidebar-toggle-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 12px;
+            color: #94A3B8;
+            font-size: 13px;
+            font-weight: 700;
+            transition: all 0.2s;
+        }
+        .sidebar-toggle-btn:hover { background: #1A1A1A; color: white; border-color: #555; }
+        .sidebar-toggle-btn.active { background: var(--accent-blue); color: black; border-color: var(--accent-blue); }
+
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="px-6 py-4 flex justify-between items-center bg-black border-b border-white/5">
+            <div class="flex items-center gap-4">
+                <div class="flex bg-slate-900 rounded-lg p-1 border border-slate-800 mr-2">
+                    <button id="viewToggleMonth" onclick="setViewMode('month')" class="px-3 py-1 text-[10px] font-black rounded-md transition bg-slate-700 text-white">MONTH</button>
+                    <button id="viewToggleWeek" onclick="setViewMode('week')" class="px-3 py-1 text-[10px] font-black rounded-md transition text-slate-400 hover:text-white">WEEK</button>
+                </div>
+                <h1 id="monthDisplay" class="text-2xl font-black tracking-tighter uppercase text-white/90">JANUARY 2024</h1>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <!-- Search Navigation -->
+                <div class="search-nav">
+                    <i data-lucide="search" class="w-4 h-4 text-white/20 ml-2"></i>
+                    <input type="text" id="searchInput" oninput="startSearch()" placeholder="Search events...">
+                    <span id="searchCount" class="text-[10px] text-white/30 font-bold px-2">0/0</span>
+                    <button onclick="navSearch(-1)" class="search-btn"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>
+                    <button onclick="navSearch(1)" class="search-btn"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
+                </div>
+
+                <div class="flex bg-slate-900 rounded-lg p-1 border border-slate-800">
+                    <button onclick="navigate(-1)" class="p-1.5 hover:bg-slate-700 rounded-md transition"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                    <button onclick="goToday()" class="px-3 text-[10px] font-black tracking-widest hover:text-sky-400">TODAY</button>
+                    <button onclick="navigate(1)" class="p-1.5 hover:bg-slate-700 rounded-md transition"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+                </div>
+
+                <div class="flex gap-2 items-center">
+                    <button onclick="exportData()" title="Export Backup" class="p-2.5 bg-white/5 rounded-xl hover:bg-white/10 transition group">
+                        <i data-lucide="download" class="w-5 h-5 text-white/40 group-hover:text-white"></i>
+                    </button>
+                    <button onclick="document.getElementById('importInput').click()" title="Import Backup" class="p-2.5 bg-white/5 rounded-xl hover:bg-white/10 transition group">
+                        <i data-lucide="upload" class="w-5 h-5 text-white/40 group-hover:text-white"></i>
+                        <input type="file" id="importInput" class="hidden" onchange="importData(this)">
+                    </button>
+                    
+                    <button id="sidebarToggle" onclick="toggleSidebar()" class="sidebar-toggle-btn ml-2">
+                        <i data-lucide="panel-right" class="w-5 h-5"></i>
+                        <span>Tasks</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <section class="calendar-section">
+                <div id="staticWeekdayHeader" class="grid grid-cols-7 bg-black text-[10px] font-black text-white/20 border-b border-white/5 uppercase tracking-[0.2em]">
+                    <div class="py-2 text-center text-rose-500/50">Sun</div>
+                    <div class="py-2 text-center">Mon</div>
+                    <div class="py-2 text-center">Tue</div>
+                    <div class="py-2 text-center">Wed</div>
+                    <div class="py-2 text-center">Thu</div>
+                    <div class="py-2 text-center">Fri</div>
+                    <div class="py-2 text-center text-rose-500/50">Sat</div>
+                </div>
+                <main id="calendarGrid" class="calendar-grid no-scrollbar overflow-y-auto"></main>
+            </section>
+
+            <!-- Todo Sidebar -->
+            <aside id="todoSidebar" class="todo-sidebar">
+                <div class="p-6 border-b border-white/5 flex justify-between items-center">
+                    <h2 class="text-sm font-black tracking-widest text-sky-400 uppercase">Task Storage</h2>
+                    <button onclick="toggleSidebar()" class="text-white/20 hover:text-white transition">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-4 no-scrollbar" id="todoList" ondragover="event.preventDefault()" ondrop="dropToTodo(event)">
+                    <!-- Todos -->
+                </div>
+                <div class="p-4 bg-black border-t border-white/5">
+                    <button onclick="openTodoModal()" class="w-full py-4 bg-white/5 hover:bg-white/10 text-white rounded-xl font-bold border border-white/10 transition">+ NEW TASK</button>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Modal: Event -->
+    <div id="modal" class="fixed inset-0 modal-bg hidden items-center justify-center z-50 p-4" onclick="closeModal()">
+        <div class="modal-content w-full max-sm:max-w-xs max-w-sm p-8 shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-2xl font-black mb-6">Manage Event</h3>
+            <form id="eventForm" class="space-y-6">
+                <input type="hidden" id="eventDate">
+                <input type="text" id="title" placeholder="What needs to be done?" required class="w-full font-bold">
+                <div class="grid grid-cols-2 gap-4">
+                    <input type="time" id="start">
+                    <input type="time" id="end">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-[10px] font-black uppercase text-white/30 tracking-widest">Repeat Event</label>
+                    <select id="repeat" class="w-full font-bold">
+                        <option value="none">None</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                    </select>
+                </div>
+                <div id="tagSelectors" class="flex gap-2"></div>
+                  <button type="button" onclick="clearModalTime()" class="w-full py-3 border border-white/10 text-white/40 hover:text-white rounded-xl font-bold text-xs mb-2 transition">CLEAR TIME (SET TO ALL DAY)</button>
+                <button type="submit" class="w-full py-5 bg-white text-black rounded-2xl font-black text-lg">SAVE EVENT</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Todo Modal -->
+    <div id="todoModal" class="fixed inset-0 modal-bg hidden items-center justify-center z-50 p-4" onclick="closeTodoModal()">
+        <div class="modal-content w-full max-w-sm p-8" onclick="event.stopPropagation()">
+            <h3 class="text-2xl font-black mb-6">Create Todo</h3>
+            <form id="todoForm" class="space-y-4">
+                <input type="text" id="todoTitle" placeholder="Task description..." required class="w-full font-bold">
+                <div id="todoTagSelectors" class="flex gap-2"></div>
+                  <button type="button" onclick="clearModalTime()" class="w-full py-3 border border-white/10 text-white/40 hover:text-white rounded-xl font-bold text-xs mb-2 transition">CLEAR TIME (SET TO ALL DAY)</button>
+                <button type="submit" class="w-full py-4 bg-sky-500 text-black rounded-2xl font-black">ADD TO LIST</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="colorPopup" class="fixed hidden bg-[#111] border border-[#333] rounded-xl p-2 z-[100] grid grid-cols-4 gap-1.5 shadow-2xl" onmouseleave="closeColorPopup()"></div>
+
+    <script>
+        const tagPalette = ['#38BDF8', '#F43F5E', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899'];
+        const dayBgPalette = ['transparent', '#1E1B4B', '#312E81', '#451A03', '#064E3B', '#4C1D95', '#701A75', '#1F2937'];
+
+        let current = new Date();
+        let viewMode = 'month';
+        let events = JSON.parse(localStorage.getItem('max_v7_events') || '[]');
+        let todos = JSON.parse(localStorage.getItem('max_v7_todos') || '[]');
+        let dayConfigs = JSON.parse(localStorage.getItem('max_v7_day_configs') || '{}');
+        let holidays = {};
+        
+        let searchMatches = [];
+        let searchIndex = -1;
+        let draggedData = null;
+        let selectedTagColor = tagPalette[0];
+        let selectedTodoColor = tagPalette[0];
+        let editingEventId = null;
+
+        async function init() {
+            // Cleanup existing NaN errors
+            events = events.map(e => {
+                if (e.start && (e.start.includes("NaN") || e.start.includes("undefined"))) e.start = "";
+                if (e.end && (e.end.includes("NaN") || e.end.includes("undefined"))) e.end = "";
+                return e;
+            });
+            saveAll();
+            lucide.createIcons();
+            setupTagSelectors();
+            setupTodoTagSelectors();
+            setupColorPopup();
+            await fetchHolidays(current.getFullYear());
+            render();
+            renderTodos();
+        }
+
+        function setupKeyboardShortcuts() {
+            window.addEventListener('keydown', (e) => {
+                if (e.repeat) return;
+                if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+                
+                if (e.key.toLowerCase() === 'n') { e.preventDefault(); openTodoModal(); }
+                if (e.key.toLowerCase() === 't') { e.preventDefault(); goToday(); }
+                if (e.key === 'ArrowLeft') { e.preventDefault(); navigate(-1); }
+                if (e.key === 'ArrowRight') { e.preventDefault(); navigate(1); }
+            });
+        }
+
+        function setViewMode(mode) {
+            viewMode = mode;
+            document.getElementById('viewToggleMonth').className = mode === 'month' ? 'px-3 py-1 text-[10px] font-black rounded-md transition bg-slate-700 text-white' : 'px-3 py-1 text-[10px] font-black rounded-md transition text-slate-400 hover:text-white';
+            document.getElementById('viewToggleWeek').className = mode === 'week' ? 'px-3 py-1 text-[10px] font-black rounded-md transition bg-slate-700 text-white' : 'px-3 py-1 text-[10px] font-black rounded-md transition text-slate-400 hover:text-white';
+            
+            document.getElementById('staticWeekdayHeader').style.display = mode === 'month' ? 'grid' : 'none';
+            render();
+            
+            if (mode === 'week') {
+                setTimeout(() => {
+                    const grid = document.getElementById('calendarGrid');
+                    const now = new Date();
+                    const hour = now.getHours();
+                    const targetHour = 8; // Always default to 8:00 as requested
+                    const scrollTarget = targetHour * 61; // 60px height + 1px gap
+                    grid.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+                }, 100);
+            }
+        }
+
+        function exportData() {
+            const data = { events, todos, dayConfigs };
+            const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Calendar_Backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+        }
+
+        function importData(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    events = data.events || [];
+                    todos = data.todos || [];
+                    dayConfigs = data.dayConfigs || {};
+                    saveAll();
+                    render();
+                    renderTodos();
+                    alert('Data imported successfully!');
+                } catch (err) {
+                    alert('Import failed.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function startSearch() {
+            const term = document.getElementById('searchInput').value.toLowerCase();
+            if (!term) {
+                searchMatches = [];
+                searchIndex = -1;
+                updateSearchUI();
+                render();
+                return;
+            }
+            searchMatches = events.filter(e => e.title.toLowerCase().includes(term))
+                .sort((a, b) => a.date.localeCompare(b.date));
+            
+            searchIndex = searchMatches.length > 0 ? 0 : -1;
+            updateSearchUI();
+            if (searchIndex !== -1) jumpToMatch();
+        }
+
+        function navSearch(dir) {
+            if (searchMatches.length === 0) return;
+            searchIndex = (searchIndex + dir + searchMatches.length) % searchMatches.length;
+            updateSearchUI();
+            jumpToMatch();
+        }
+
+        function updateSearchUI() {
+            const count = document.getElementById('searchCount');
+            if (count) count.innerText = searchMatches.length > 0 ? `${searchIndex + 1}/${searchMatches.length}` : '0/0';
+        }
+
+        function jumpToMatch() {
+            const match = searchMatches[searchIndex];
+            const matchDate = new Date(match.date);
+            if (matchDate.getFullYear() !== current.getFullYear() || matchDate.getMonth() !== current.getMonth()) {
+                current = new Date(matchDate.getFullYear(), matchDate.getMonth(), 1);
+                render();
+            } else {
+                render();
+            }
+            setTimeout(() => {
+                const el = document.querySelector(`[data-date="${match.date}"]`);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+        }
+
+        function handleDragStart(e, type, id) {
+            draggedData = { type, id };
+            e.dataTransfer.effectAllowed = 'move';
+            e.target.style.opacity = '0.4';
+        }
+
+        function handleDragEnd(e) {
+            e.target.style.opacity = '1';
+            document.querySelectorAll('.calendar-day').forEach(d => d.classList.remove('drag-over'));
+        }
+
+        function handleDrop(e, targetDate, targetHour) {
+            e.preventDefault();
+            if (!draggedData) return;
+
+            let startTime = "";
+            let endTime = "";
+
+            if (viewMode === "week") {
+                if (typeof targetHour === "number") {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const y = e.clientY - rect.top;
+                    const minutes = Math.round((y / rect.height) * 12) * 5;
+                    startTime = `${String(targetHour).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+                    let endH = targetHour + 1;
+                    if (endH > 23) endH = 23;
+                    endTime = `${String(endH).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+                } else if (targetHour === "all-day") {
+                    startTime = "";
+                    endTime = "";
+                }
+            }
+            if (draggedData.type === 'todo') {
+                const todo = todos.find(t => t.id === draggedData.id);
+                if (todo) {
+                    events.push({ 
+                        id: Date.now().toString(), 
+                        date: targetDate, 
+                        title: todo.title, 
+                        start: startTime, 
+                        end: endTime, 
+                        color: todo.color || tagPalette[0], 
+                        repeat: 'none' 
+                    });
+                    todos = todos.filter(t => t.id !== draggedData.id);
+                }
+            } else if (draggedData.type === 'event') {
+                const event = events.find(ev => ev.id === draggedData.id);
+                if (event) {
+                    event.date = targetDate;
+                    if (startTime || targetHour === "all-day") {
+                        event.start = startTime;
+                        event.end = endTime;
+                    }
+                }
+            }
+            saveAll(); render(); renderTodos(); draggedData = null;
+        }
+
+        function dropToTodo(e) {
+            e.preventDefault();
+            if (draggedData?.type === 'event') {
+                const event = events.find(ev => ev.id === draggedData.id);
+                if (event) {
+                    todos.push({ id: Date.now().toString(), title: event.title, color: event.color, completed: false });
+                    events = events.filter(ev => ev.id !== draggedData.id);
+                }
+                saveAll(); render(); renderTodos();
+            }
+            draggedData = null;
+        }
+
+        function copyEvent(id) {
+            const event = events.find(e => e.id === id);
+            if (event) {
+                events.push({ ...event, id: Date.now().toString() });
+                saveAll(); render();
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('todoSidebar');
+            const toggleBtn = document.getElementById('sidebarToggle');
+            sidebar.classList.toggle('collapsed');
+            toggleBtn.classList.toggle('active');
+        }
+
+        function saveAll() {
+            localStorage.setItem('max_v7_events', JSON.stringify(events));
+            localStorage.setItem('max_v7_todos', JSON.stringify(todos));
+            localStorage.setItem('max_v7_day_configs', JSON.stringify(dayConfigs));
+        }
+
+        function getEventsForDate(ds) {
+            const target = new Date(ds);
+            return events.filter(e => {
+                if (e.date === ds) return true;
+                if (e.repeat === 'weekly') {
+                    const start = new Date(e.date);
+                    return target >= start && target.getDay() === start.getDay();
+                }
+                if (e.repeat === 'monthly') {
+                    const start = new Date(e.date);
+                    return target >= start && target.getDate() === start.getDate();
+                }
+                return false;
+            });
+        }
+
+        function render() {
+            if (viewMode === 'week') {
+                renderWeek();
+                return;
+            }
+            const y = current.getFullYear(), m = current.getMonth();
+            document.getElementById('monthDisplay').innerText = `${new Intl.DateTimeFormat('en-US', {month:'long'}).format(current).toUpperCase()} ${y}`;
+            const first = new Date(y, m, 1).getDay();
+            const total = new Date(y, m+1, 0).getDate();
+            const grid = document.getElementById('calendarGrid'); 
+            grid.className = 'calendar-grid no-scrollbar overflow-y-auto';
+            grid.innerHTML = '';
+            
+            const rowsNeeded = Math.ceil((first + total) / 7);
+            grid.classList.toggle('six-rows', rowsNeeded === 6);
+
+            const term = document.getElementById('searchInput').value.toLowerCase();
+            const activeMatchDate = searchMatches[searchIndex]?.date;
+
+            for(let i=0; i<first; i++) grid.innerHTML += '<div class="calendar-day bg-black opacity-10"></div>';
+            for(let i=1; i<=total; i++) {
+                const ds = `${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+                const isToday = new Date().toISOString().split('T')[0] === ds;
+                const isWE = new Date(y,m,i).getDay() === 0 || new Date(y,m,i).getDay() === 6;
+                const hol = holidays[y]?.[ds];
+                const config = dayConfigs[ds] || { bg: 'transparent' };
+                const dayEvents = getEventsForDate(ds).sort((a,b)=>a.start.localeCompare(b.start));
+                const div = document.createElement('div');
+                div.className = `calendar-day ${isToday?'today':''} ${isWE||hol?'weekend':''} ${ds === activeMatchDate ? 'search-match' : ''} ${term && !dayEvents.some(e=>e.title.toLowerCase().includes(term)) ? 'dimmed' : ''}`;
+                div.dataset.date = ds; div.style.backgroundColor = config.bg !== 'transparent' ? config.bg : '';
+                div.ondragover = (e) => { e.preventDefault(); div.classList.add('drag-over'); };
+                div.ondragleave = () => div.classList.remove('drag-over');
+                div.ondrop = (e) => handleDrop(e, ds);
+                div.onclick = (e) => { if(!e.target.closest('.color-wheel-btn') && !e.target.closest('.btn-icon')) openModal(ds); };
+                div.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div class="flex items-center"><span class="day-num">${i}</span>${isToday ? '<span class="text-[8px] bg-sky-500 text-black px-1 rounded ml-1 font-black">NOW</span>' : ''}</div>
+                        ${hol ? `<span class="text-[8px] text-rose-500 font-black truncate max-w-[40px] uppercase">${hol}</span>` : ''}
+                    </div>
+                    <div class="flex-1 overflow-y-auto no-scrollbar space-y-1 mt-1">
+                        ${dayEvents.map(e => `
+                            <div class="event-chip" style="color:${e.color}; border-left-color:${e.color}" draggable="true" ondragstart="handleDragStart(event, 'event', '${e.id}')" ondragend="handleDragEnd(event)">
+                                <span>${e.repeat && e.repeat !== 'none' ? '<i data-lucide="repeat" class="w-2 h-2 inline-block mr-1"></i>' : ''}${e.start ? e.start + ' ' : ''} ${e.title}</span>
+                                <div class="btn-icon-group">
+                                    <i data-lucide="edit-3" class="w-3 h-3 btn-icon" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openModal('${ds}', '${e.id}')"></i>
+                                    <i data-lucide="copy" class="w-3 h-3 btn-icon" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); copyEvent('${e.id}')"></i>
+                                    <i data-lucide="trash-2" class="w-3 h-3 btn-icon" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteEvent('${e.id}')"></i>
+                                </div>
+                            </div>`).join('')}
+                    </div>
+                    <div class="absolute top-1.5 right-1.5 color-wheel-btn btn-icon" onmousedown="event.stopPropagation()" onclick="showColorPopup(event, '${ds}')"><i data-lucide="palette" class="w-3.5 h-3.5 text-white/30"></i></div>`;
+                grid.appendChild(div);
+            }
+            lucide.createIcons();
+        }
+
+        function renderWeek() {
+            const grid = document.getElementById('calendarGrid');
+            grid.className = 'calendar-week-grid no-scrollbar';
+            grid.innerHTML = '';
+
+                    const startOfWeek = new Date(current);
+                    startOfWeek.setHours(0,0,0,0);
+                    startOfWeek.setDate(current.getDate() - current.getDay());
+            const y = startOfWeek.getFullYear();
+            document.getElementById('monthDisplay').innerText = `Week of ${new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric'}).format(startOfWeek)} ${y}`;
+
+            // 1. Render Sticky Header (Weekday + Date)
+            grid.innerHTML += '<div class="week-hour-label week-header-cell" style="z-index: 60; display: flex; align-items: center; justify-content: center; padding-top: 0;">Time</div>';
+            for (let i = 0; i < 7; i++) {
+                const day = new Date(startOfWeek);
+                day.setDate(startOfWeek.getDate() + i);
+                const ds = day.toISOString().split('T')[0];
+                const isToday = new Date().toISOString().split('T')[0] === ds;
+                grid.innerHTML += `<div class="p-4 bg-black border-b border-white/5 text-center week-header-cell ${isToday?'text-sky-400':''}">
+                    <div class="text-[10px] font-black opacity-40 uppercase">${new Intl.DateTimeFormat('en-US', {weekday:'short'}).format(day)}</div>
+                    <div class="text-xl font-black">${day.getDate()}</div>
+                </div>`;
+            }
+
+            // 2. Render All-day Row
+            grid.innerHTML += '<div class="all-day-label">ALL DAY</div>';
+            for (let i = 0; i < 7; i++) {
+                const day = new Date(startOfWeek);
+                day.setDate(startOfWeek.getDate() + i);
+                const ds = day.toISOString().split('T')[0];
+                const dayEvents = getEventsForDate(ds).filter(e => !e.start || e.start === '');
+
+                const div = document.createElement('div');
+                div.className = 'all-day-slot';
+                div.dataset.date = ds;
+                div.ondragover = (e) => { e.preventDefault(); div.classList.add('drag-over'); };
+                div.ondragleave = () => div.classList.remove('drag-over');
+                div.ondrop = (e) => { div.classList.remove('drag-over'); handleDrop(e, ds, 'all-day'); };
+                div.onclick = () => openModal(ds);
+
+                div.innerHTML = dayEvents.map(e => `
+                    <div class="event-chip !m-0 !py-1 !px-2 !text-[9px] !rounded cursor-move group/ad relative" style="color:${e.color}; border-left-color:${e.color}"
+                         onmousedown="initInteraction(event, '${e.id}', 'move')"
+                         ondblclick="openModal('${ds}', '${e.id}')">
+                        <div class="truncate pr-4">${e.title}</div>
+                        <div class="absolute right-1 top-1.5 flex gap-1 opacity-0 group-hover/ad:opacity-100 transition" onmousedown="event.stopPropagation()">
+                            <i data-lucide="edit-3" class="w-2.5 h-2.5 cursor-pointer" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openModal('${ds}', '${e.id}')"></i>
+                            <i data-lucide="trash-2" class="w-2.5 h-2.5 cursor-pointer text-rose-500" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteEvent('${e.id}')"></i>
+                        </div>
+                    </div>
+                `).join('');
+                grid.appendChild(div);
+            }
+
+            // 3. Render Hourly Grid
+            const now = new Date();
+            const nowH = now.getHours();
+            const nowM = now.getMinutes();
+            const nowDs = now.toISOString().split('T')[0];
+
+            for (let h = 0; h <= 23; h++) {
+                grid.innerHTML += `<div class="week-hour-label">${h}:00</div>`;
+                for (let i = 0; i < 7; i++) {
+                    const day = new Date(startOfWeek);
+                    day.setDate(startOfWeek.getDate() + i);
+                    const ds = day.toISOString().split('T')[0];
+                    const dayEvents = getEventsForDate(ds).filter(e => {
+                        if (!e.start) return false;
+                        return parseInt(e.start.split(':')[0]) === h;
+                    });
+
+                    const div = document.createElement('div');
+                    div.className = 'week-cell';
+                    div.dataset.date = ds;
+                    div.dataset.hour = h;
+                    div.ondragover = (e) => { e.preventDefault(); div.classList.add('bg-white/5'); };
+                    div.ondragleave = () => div.classList.remove('bg-white/5');
+                    div.ondrop = (e) => { div.classList.remove('bg-white/5'); handleDrop(e, ds, h); };
+                    
+                    // Click empty cell to add event
+                    div.onclick = (e) => { 
+                        if(!e.target.closest('.week-event')) {
+                            const rect = div.getBoundingClientRect();
+                            const y = e.clientY - rect.top;
+                            const minutes = Math.floor((y / rect.height) * 12) * 5;
+                            const startTime = `${String(h).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+                            openModal(ds);
+                            setTimeout(() => {
+                                document.getElementById('start').value = startTime;
+                                document.getElementById('end').value = `${String(h + (minutes >= 30 ? 1 : 0)).padStart(2, '0')}:${String((minutes + 30) % 60).padStart(2, '0')}`;
+                            }, 50);
+                        }
+                    };
+                    
+                    let cellContent = dayEvents.map(e => {
+                        const startMin = parseInt(e.start.split(':')[1]) || 0;
+                        const endHour = e.end ? parseInt(e.end.split(':')[0]) : h + 1;
+                        const endMin = e.end ? parseInt(e.end.split(':')[1]) : 0;
+                        const duration = (endHour * 60 + endMin) - (h * 60 + startMin);
+                        const top = (startMin / 60) * 100;
+                        const height = (duration / 60) * 100;
+                        return `<div class="week-event" style="top:${top}%; height:${height}%; color:${e.color}; border-color:${e.color}; background:rgba(${hexToRgb(e.color)},0.1)" 
+                                     onmousedown="initInteraction(event, '${e.id}', 'move')"
+                                     ondblclick="openModal('${ds}', '${e.id}')">
+                            <div class="resize-handle resize-top" onmousedown="initInteraction(event, '${e.id}', 'top')"></div>
+                            <div class="truncate pointer-events-none pr-12">${e.start} ${e.title}</div>
+                            <div class="btn-icon-group !opacity-100 !bg-transparent !top-0 !right-0 !pointer-events-auto !z-20" onmousedown="event.stopPropagation()">
+                                <i data-lucide="edit-3" class="w-3 h-3 btn-icon" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openModal('${ds}', '${e.id}')"></i>
+                                <i data-lucide="trash-2" class="w-3 h-3 btn-icon" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteEvent('${e.id}')"></i>
+                            </div>
+                            <div class="resize-handle resize-bottom" onmousedown="initInteraction(event, '${e.id}', 'bottom')"></div>
+                        </div>`;
+                    }).join('');
+
+                    if (ds === nowDs && h === nowH) {
+                        cellContent += `<div class="now-line" style="top:${(nowM / 60) * 100}%"></div>`;
+                    }
+                    div.innerHTML = cellContent;
+                    grid.appendChild(div);
+                }
+            }
+            lucide.createIcons();
+        }
+
+        let interaction = null;
+        function initInteraction(e, id, type) {
+            e.stopPropagation();
+            const ev = events.find(x => x.id === id);
+            if (!ev) return;
+            interaction = {
+                id, type,
+                startY: e.clientY,
+                origStart: ev.start,
+                origEnd: ev.end || (ev.start ? `${String(parseInt(ev.start.split(':')[0])+1).padStart(2,'0')}:00` : ''),
+                origDate: ev.date
+            };
+            document.addEventListener('mousemove', handleInteraction);
+            document.addEventListener('mouseup', endInteraction);
+        }
+
+        function handleInteraction(e) {
+            if (!interaction) return;
+            const ev = events.find(x => x.id === interaction.id);
+            const grid = document.getElementById('calendarGrid');
+            const sidebar = document.getElementById('todoSidebar');
+            const rect = grid.getBoundingClientRect();
+            const sideRect = sidebar.getBoundingClientRect();
+            
+            // Check if mouse is over sidebar
+            const isOverSidebar = e.clientX > sideRect.left;
+            sidebar.style.background = isOverSidebar ? '#111' : '#050505';
+            sidebar.style.boxShadow = isOverSidebar ? 'inset 0 0 0 2px var(--accent-blue)' : 'none';
+
+            const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+            const allDaySlot = targetEl?.closest('.all-day-slot');
+            
+            if (allDaySlot && interaction.type === 'move') {
+                ev.date = allDaySlot.dataset.date;
+                ev.start = '';
+                ev.end = '';
+                render();
+                return;
+            }
+
+            if (!isOverSidebar && interaction.type === 'move') {
+                const x = e.clientX - rect.left - 60; // 60px is hour label width
+                const dayWidth = (rect.width - 60) / 7;
+                const dayIndex = Math.floor(x / dayWidth);
+                if (dayIndex >= 0 && dayIndex < 7) {
+                    const startOfWeek = new Date(current);
+                    startOfWeek.setHours(0,0,0,0);
+                    startOfWeek.setDate(current.getDate() - current.getDay());
+                    const newDay = new Date(startOfWeek);
+                    newDay.setDate(startOfWeek.getDate() + dayIndex);
+                    ev.date = newDay.toISOString().split('T')[0];
+                }
+            }
+
+            const dy = e.clientY - interaction.startY;
+            const getSnappedTime = (origTime, deltaY) => {
+                let parts = (origTime || "00:00").split(":").map(Number);
+                let h = isNaN(parts[0]) ? 0 : parts[0];
+                let m = isNaN(parts[1]) ? 0 : parts[1];
+                let totalMinutes = h * 60 + m + (deltaY / 61 * 60);
+                let snappedMinutes = Math.round(totalMinutes / 5) * 5;
+                snappedMinutes = Math.max(0, Math.min(23 * 60 + 55, snappedMinutes));
+                return `${String(Math.floor(snappedMinutes/60)).padStart(2,'0')}:${String(snappedMinutes%60).padStart(2,'0')}`;
+            };
+
+            if (interaction.type === 'move') {
+                let sParts = (interaction.origStart || "00:00").split(":").map(Number);
+                let eParts = (interaction.origEnd || "00:00").split(":").map(Number);
+                let sH = isNaN(sParts[0]) ? 0 : sParts[0];
+                let sM = isNaN(sParts[1]) ? 0 : sParts[1];
+                let eH = isNaN(eParts[0]) ? sH + 1 : eParts[0];
+                let eM = isNaN(eParts[1]) ? sM : eParts[1];
+                let origDuration = (eH * 60 + eM) - (sH * 60 + sM);
+                if (origDuration <= 0) origDuration = 60; // Default to 1 hour if coming from all-day
+                ev.start = getSnappedTime(interaction.origStart, dy);
+                const [nh, nm] = ev.start.split(':').map(Number);
+                const newEndTotal = Math.min(23 * 60 + 55, nh * 60 + nm + origDuration);
+                ev.end = `${String(Math.floor(newEndTotal/60)).padStart(2,'0')}:${String(newEndTotal%60).padStart(2,'0')}`;
+            } else if (interaction.type === 'top') {
+                ev.start = getSnappedTime(interaction.origStart, dy);
+            } else if (interaction.type === 'bottom') {
+                ev.end = getSnappedTime(interaction.origEnd, dy);
+            }
+            render();
+        }
+
+        function endInteraction(e) {
+            if (!interaction) return;
+            const sidebar = document.getElementById('todoSidebar');
+            const sideRect = sidebar.getBoundingClientRect();
+            
+            // Convert back to Task if dropped in sidebar
+            if (e.clientX > sideRect.left) {
+                const eventIndex = events.findIndex(ev => ev.id === interaction.id);
+                if (eventIndex !== -1) {
+                    const event = events[eventIndex];
+                    todos.push({ id: Date.now().toString(), title: event.title, color: event.color, completed: false });
+                    events.splice(eventIndex, 1);
+                }
+                }
+            sidebar.style.background = '#050505';
+            sidebar.style.boxShadow = 'none';
+            saveAll();
+            interaction = null;
+            document.removeEventListener('mousemove', handleInteraction);
+            document.removeEventListener('mouseup', endInteraction);
+            render();
+            renderTodos();
+        }
+
+        function hexToRgb(hex) {
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return `${r},${g},${b}`;
+        }
+
+        function renderTodos() {
+            const list = document.getElementById('todoList');
+            if (!list) return;
+            list.innerHTML = (todos || []).map(t => {
+                const color = t.color || tagPalette[0];
+                return `
+                <div class="todo-item ${t.completed ? 'completed' : ''}" style="color:${color}; border-left-color:${color}" draggable="true" ondragstart="handleDragStart(event, 'todo', '${t.id}')" ondragend="handleDragEnd(event)">
+                    <div class="todo-checkbox ${t.completed ? 'checked' : ''}" onclick="toggleTodo('${t.id}')">
+                        <i data-lucide="check" class="w-3 h-3"></i>
+                    </div>
+                    <span class="font-bold flex-1">${t.title || 'Untitled Task'}</span>
+                    <div class="btn-icon-group">
+                        <i data-lucide="trash-2" class="w-4 h-4 btn-icon text-rose-500" onmousedown="event.stopPropagation()" onclick="deleteTodo('${t.id}')"></i>
+                    </div>
+                </div>`;
+            }).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function toggleTodo(id) {
+            const todo = todos.find(t => t.id === id);
+            if (todo) {
+                todo.completed = !todo.completed;
+                saveAll();
+                renderTodos();
+            }
+        }
+
+        async function fetchHolidays(y) {
+            if(holidays[y]) return;
+            try {
+                const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${y}/TW`);
+                const data = await res.json();
+                holidays[y] = data.reduce((a,c)=>{a[c.date]=c.localName; return a;},{});
+            } catch(e) { holidays[y] = {}; }
+        }
+        function setupTagSelectors(activeColor) {
+            const container = document.getElementById('tagSelectors');
+            container.innerHTML = tagPalette.map(c => `<div class="w-8 h-8 rounded-full cursor-pointer border-2 border-transparent transition" style="background:${c}" onclick="setTagColor('${c}', this)"></div>`).join('');
+            const colorToSelect = activeColor || tagPalette[0];
+            const index = tagPalette.indexOf(colorToSelect);
+            if (index !== -1) setTagColor(colorToSelect, container.children[index]);
+        }
+        function setTagColor(c, el) { 
+            selectedTagColor = c; 
+            if (el) {
+                document.querySelectorAll('#tagSelectors div').forEach(d => d.style.borderColor = 'transparent'); 
+                el.style.borderColor = 'white'; 
+            }
+        }
+        function setupTodoTagSelectors() {
+            const container = document.getElementById('todoTagSelectors');
+            container.innerHTML = tagPalette.map(c => `<div class="w-8 h-8 rounded-full cursor-pointer border-2 border-transparent transition" style="background:${c}" onclick="setTodoTagColor('${c}', this)"></div>`).join('');
+            setTodoTagColor(tagPalette[0], container.children[0]);
+        }
+        function setTodoTagColor(c, el) { 
+            selectedTodoColor = c; 
+            if (el) {
+                document.querySelectorAll('#todoTagSelectors div').forEach(d => d.style.borderColor = 'transparent'); 
+                el.style.borderColor = 'white'; 
+            }
+        }
+        function setupColorPopup() { const pop = document.getElementById('colorPopup'); pop.innerHTML = dayBgPalette.map(c => `<div class="w-5 h-5 rounded-full cursor-pointer border border-white/10" style="background:${c}" onclick="setDayBg('${c}')"></div>`).join(''); }
+        function showColorPopup(e, ds) { activeColorPickerDay = ds; const pop = document.getElementById('colorPopup'); pop.style.display = 'grid'; pop.style.left = `${e.pageX-10}px`; pop.style.top = `${e.pageY-10}px`; e.stopPropagation(); }
+        function closeColorPopup() { document.getElementById('colorPopup').style.display = 'none'; }
+        function setDayBg(color) { dayConfigs[activeColorPickerDay] = { bg: color }; saveAll(); render(); closeColorPopup(); }
+        function openModal(d, id) { 
+            editingEventId = id || null;
+            document.getElementById('eventForm').reset();
+            if (editingEventId) {
+                const ev = events.find(e => e.id === editingEventId);
+                if (ev) {
+                    document.getElementById('eventDate').value = ev.date;
+                    document.getElementById('title').value = ev.title;
+                    document.getElementById('start').value = ev.start;
+                    document.getElementById('end').value = ev.end;
+                    document.getElementById('repeat').value = ev.repeat || 'none';
+                    setupTagSelectors(ev.color);
+                }
+            } else {
+                document.getElementById('eventDate').value = d; 
+                document.getElementById('repeat').value = 'none';
+                setupTagSelectors();
+            }
+            document.getElementById('modal').style.display = 'flex'; 
+            setTimeout(() => document.getElementById('title').focus(), 100); 
+        }
+        function closeModal() { document.getElementById('modal').style.display = 'none'; editingEventId = null; }
+        function clearModalTime() {
+            document.getElementById("start").value = "";
+            document.getElementById("end").value = "";
+        }
+        function openTodoModal() { 
+            document.getElementById('todoForm').reset();
+            setupTodoTagSelectors();
+            document.getElementById('todoModal').style.display = 'flex'; 
+        }
+        function closeTodoModal() { document.getElementById('todoModal').style.display = 'none'; }
+        document.getElementById('eventForm').onsubmit = (e) => {
+            e.preventDefault();
+            const date = document.getElementById('eventDate').value;
+            const title = document.getElementById('title').value;
+            const start = document.getElementById('start').value;
+            const end = document.getElementById('end').value;
+            const repeat = document.getElementById('repeat').value;
+            if (editingEventId) {
+                const ev = events.find(event => event.id === editingEventId);
+                if (ev) {
+                    ev.date = date; ev.title = title; ev.start = start; ev.end = end; ev.repeat = repeat; ev.color = selectedTagColor;
+                }
+            } else {
+                events.push({ id: Date.now().toString(), date, title, start, end, repeat, color: selectedTagColor });
+            }
+            saveAll(); closeModal(); render(); document.getElementById('eventForm').reset();
+            editingEventId = null;
+        }
+        document.getElementById('todoForm').onsubmit = (e) => {
+            e.preventDefault();
+            const title = document.getElementById('todoTitle').value;
+            if (!title) return;
+            todos.unshift({ id: Date.now().toString(), title: title, color: selectedTodoColor, completed: false });
+            saveAll(); renderTodos(); closeTodoModal(); document.getElementById('todoForm').reset();
+        }
+        function deleteEvent(id) { events = events.filter(e => e.id !== id); saveAll(); render(); }
+        function deleteTodo(id) { todos = todos.filter(t => t.id !== id); saveAll(); renderTodos(); }
+        
+        let isNavigating = false;
+        function navigate(v) {
+            if (isNavigating) return;
+            isNavigating = true;
+            if (viewMode === 'month') {
+                current.setMonth(current.getMonth() + v);
+            } else {
+                current.setDate(current.getDate() + (v * 7));
+            }
+            init();
+            if (viewMode === 'week') {
+                setTimeout(() => {
+                    const grid = document.getElementById('calendarGrid');
+                    const targetHour = 8;
+                    const scrollTarget = targetHour * 61;
+                    grid.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+                }, 100);
+            }
+            setTimeout(() => isNavigating = false, 200);
+        }
+        function goToday() { current = new Date(); init(); }
+        
+        setupKeyboardShortcuts();
+        init();
+    </script>
+</body>
+</html>
