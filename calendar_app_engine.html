@@ -403,6 +403,22 @@
         let selectedTodoColor = tagPalette[0];
         let editingEventId = null;
 
+        function formatDate(d) {
+            if (!d || isNaN(d.getTime())) return "";
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function parseDate(ds) {
+            if (!ds || typeof ds !== 'string') return new Date();
+            const parts = ds.split('-');
+            if (parts.length !== 3) return new Date();
+            return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+        }
+
+        function getTodayDateString() {
+            return formatDate(new Date());
+        }
+
         async function init() {
             // Cleanup existing NaN errors
             events = events.map(e => {
@@ -458,7 +474,7 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `Calendar_Backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.download = `Calendar_Backup_${getTodayDateString()}.json`;
             a.click();
         }
 
@@ -514,7 +530,7 @@
 
         function jumpToMatch() {
             const match = searchMatches[searchIndex];
-            const matchDate = new Date(match.date);
+            const matchDate = parseDate(match.date);
             if (matchDate.getFullYear() !== current.getFullYear() || matchDate.getMonth() !== current.getMonth()) {
                 current = new Date(matchDate.getFullYear(), matchDate.getMonth(), 1);
                 render();
@@ -621,15 +637,15 @@
         }
 
         function getEventsForDate(ds) {
-            const target = new Date(ds);
+            const target = parseDate(ds);
             return events.filter(e => {
                 if (e.date === ds) return true;
                 if (e.repeat === 'weekly') {
-                    const start = new Date(e.date);
+                    const start = parseDate(e.date);
                     return target >= start && target.getDay() === start.getDay();
                 }
                 if (e.repeat === 'monthly') {
-                    const start = new Date(e.date);
+                    const start = parseDate(e.date);
                     return target >= start && target.getDate() === start.getDate();
                 }
                 return false;
@@ -658,7 +674,7 @@
             for(let i=0; i<first; i++) grid.innerHTML += '<div class="calendar-day bg-black opacity-10"></div>';
             for(let i=1; i<=total; i++) {
                 const ds = `${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
-                const isToday = new Date().toISOString().split('T')[0] === ds;
+                const isToday = getTodayDateString() === ds;
                 const isWE = new Date(y,m,i).getDay() === 0 || new Date(y,m,i).getDay() === 6;
                 const hol = holidays[y]?.[ds];
                 const config = dayConfigs[ds] || { bg: 'transparent' };
@@ -708,8 +724,8 @@
             for (let i = 0; i < 7; i++) {
                 const day = new Date(startOfWeek);
                 day.setDate(startOfWeek.getDate() + i);
-                const ds = day.toISOString().split('T')[0];
-                const isToday = new Date().toISOString().split('T')[0] === ds;
+                const ds = formatDate(day);
+                const isToday = getTodayDateString() === ds;
                 grid.innerHTML += `<div class="p-4 bg-black border-b border-white/5 text-center week-header-cell ${isToday?'text-sky-400':''}">
                     <div class="text-[10px] font-black opacity-40 uppercase">${new Intl.DateTimeFormat('en-US', {weekday:'short'}).format(day)}</div>
                     <div class="text-xl font-black">${day.getDate()}</div>
@@ -721,7 +737,7 @@
             for (let i = 0; i < 7; i++) {
                 const day = new Date(startOfWeek);
                 day.setDate(startOfWeek.getDate() + i);
-                const ds = day.toISOString().split('T')[0];
+                const ds = formatDate(day);
                 const dayEvents = getEventsForDate(ds).filter(e => !e.start || e.start === '');
 
                 const div = document.createElement('div');
@@ -750,14 +766,14 @@
             const now = new Date();
             const nowH = now.getHours();
             const nowM = now.getMinutes();
-            const nowDs = now.toISOString().split('T')[0];
+            const nowDs = getTodayDateString();
 
             for (let h = 0; h <= 23; h++) {
                 grid.innerHTML += `<div class="week-hour-label">${h}:00</div>`;
                 for (let i = 0; i < 7; i++) {
                     const day = new Date(startOfWeek);
                     day.setDate(startOfWeek.getDate() + i);
-                    const ds = day.toISOString().split('T')[0];
+                    const ds = formatDate(day);
                     const dayEvents = getEventsForDate(ds).filter(e => {
                         if (!e.start) return false;
                         return parseInt(e.start.split(':')[0]) === h;
@@ -816,6 +832,7 @@
             lucide.createIcons();
         }
 
+
         let interaction = null;
         function initInteraction(e, id, type) {
             e.stopPropagation();
@@ -866,7 +883,7 @@
                     startOfWeek.setDate(current.getDate() - current.getDay());
                     const newDay = new Date(startOfWeek);
                     newDay.setDate(startOfWeek.getDate() + dayIndex);
-                    ev.date = newDay.toISOString().split('T')[0];
+                    ev.date = formatDate(newDay);
                 }
             }
 
